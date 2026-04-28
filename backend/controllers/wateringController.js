@@ -1,5 +1,6 @@
 const { validationResult } = require('express-validator');
 const pool = require('../config/database');
+const weatherService = require('../services/weatherService');
 
 const waterPreferenceMap = {
   '喜湿': { min_moisture: 50, max_moisture: 80, water_amount: '充足' },
@@ -26,7 +27,7 @@ const getWaterPreference = (growthHabit) => {
   return waterPreferenceMap['适中'];
 };
 
-const calculateWateringSuggestion = async (userId, flowerId) => {
+const calculateWateringSuggestion = async (userId, flowerId, weatherPrediction = null) => {
   try {
     const [flowers] = await pool.execute(`
       SELECT f.*, 
@@ -65,11 +66,10 @@ const calculateWateringSuggestion = async (userId, flowerId) => {
     
     let reasons = [];
     let confidenceScore = 50;
+    let weatherFactors = [];
 
-    const needsWatering = [];
     if (flower.current_moisture !== null) {
       if (flower.current_moisture < preference.min_moisture) {
-        needsWatering.push('soil_low');
         reasons.push(`土壤湿度低（当前: ${flower.current_moisture}%，建议最低: ${preference.min_moisture}%）`);
         confidenceScore += 25;
       } else if (flower.current_moisture < preference.min_moisture + 10) {
@@ -101,13 +101,43 @@ const calculateWateringSuggestion = async (userId, flowerId) => {
       const daysSinceLastWater = Math.floor((new Date() - new Date(flower.last_water_date)) / (1000 * 60 * 60 * 24));
       const typicalInterval = preference.min_moisture > 40 ? 3 : 7;
       
-      if (daysSinceLastWater >= typicalInterval) {距离上次浇水已经${daysSinceLastWater}天`);
+      if (daysSinceLastWater >= typicalInterval) {
+        reasons.push(`距离上次浇水已经${daysSinceLastWater}天`);
         confidenceScore += 15;
       } else if (daysSinceLastWater >= typicalInterval - 1) {
         confidenceScore += 5;
       }
     }
 
+    if (weatherPrediction) {
+      if (weatherPrediction.isDry) {
+        weatherFactors.push(`未来24小时天气干燥（平均湿度: ${weatherPrediction.avgHumidity}%，最低湿度: ${weatherPrediction.minHumidity}%）`);
+        confidenceScore += 20;
+      }
+
+      if (weatherPrediction.willRain) {
+        if (weatherPrediction.maxPrecipitation > 5) {
+          weatherFactors.push(`未来24小时可能有较大降雨，可推迟浇水（降水概率: ${weatherPrediction.avgPop}%）`);
+          confidenceScore -= 20;
+        } else {
+          weatherFactors.push(`未来24小时可能有小雨（降水概率: ${weatherPrediction.avgPop}%）`);
+          confidenceScore -= 10;
+        }
+      }
+
+      if (weatherPrediction.highTempPeriods && weatherPrediction.highTempPeriods.length > 0) {
+        const highTempTimes = weatherPrediction.highTempPeriods.map(p => `${p.hour}:00(约${p.temperature}°C)`).join('、');
+        weatherFactors.push(`未来高温时段: ${highTempTimes}，水分蒸发加快`);
+        confidenceScore += 10;
+      }
+
+      if (weatherPrediction.needsWatering) {
+        weatherFactors.push('综合天气预测，建议提前浇水');
+        confidenceScore += 10;
+      }
+    }
+
+    reasons = [...reasons, ...weatherFactors];
     confidenceScore = Math.min(100, Math.max(0, confidenceScore));
 
     const suggestion = {
@@ -121,7 +151,15 @@ const calculateWateringSuggestion = async (userId, flowerId) => {
       flower_name: flower.name,
       current_moisture: flower.current_moisture,
       current_temp: flower.current_temp,
-      current_humidity: flower.current_humidity
+      current_humidity: flower.current_humidity,
+      weather_info: weatherPrediction ? {
+        city: weatherPrediction.city,
+        is_dry: weatherPrediction.isDry,
+        will_rain: weatherPrediction.willRain,
+        avg_temp: weatherPrediction.avgTemp,
+        avg_humidity: weatherPrediction.avgHumidity,
+        min_humidity: weatherPrediction.minHumidity
+      } : null
     };
 
     return suggestion;
@@ -133,16 +171,19 @@ const calculateWateringSuggestion = async (userId, flowerId) => {
 
 const generateWateringSuggestions = async () => {
   try {
-    const [users] = await pool.execute('SELECT id FROM users');
+    const [users] = await pool.execute('SELECT id, city FROM users');
 
     for (const user of users) {
+      const weatherPrediction = await weatherService.getWeatherPrediction(user.city);
+      console.log(`获取用户 ${user.id} 的天气预测: ${JSON.stringify(weatherPrediction)}`);
+
       const [flowers] = await pool.execute(
         'SELECT id FROM flowers WHERE user_id = ?',
         [user.id]
       );
 
       for (const flower of flowers) {
-        const suggestion = await calculateWateringSuggestion(user.id, flower.id);
+        const suggestion = await calculateWateringSuggestion(user.id, flower.id, weatherPrediction);
 
         if (suggestion && suggestion.confidence_score >= 60) {
           const [existing] = await pool.execute(`
@@ -153,10 +194,12 @@ const generateWateringSuggestions = async () => {
           `, [flower.id]);
 
           if (existing.length === 0) {
+            const weatherJson = suggestion.weather_info ? JSON.stringify(suggestion.weather_info) : null;
+            
             await pool.execute(`
               INSERT INTO watering_suggestions 
-              (user_id, flower_id, suggested_water_time, suggested_amount, reason, confidence_score, status)
-              VALUES (?, ?, ?, ?, ?, ?, ?)
+              (user_id, flower_id, suggested_water_time, suggested_amount, reason, confidence_score, status, weather_info)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             `, [
               user.id,
               flower.id,
@@ -164,7 +207,8 @@ const generateWateringSuggestions = async () => {
               suggestion.suggested_amount,
               suggestion.reason,
               suggestion.confidence_score,
-              'pending'
+              'pending',
+              weatherJson
             ]);
           }
         }

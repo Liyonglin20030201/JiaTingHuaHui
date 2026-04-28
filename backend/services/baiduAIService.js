@@ -63,18 +63,22 @@ const commonPestDiseases = [
   }
 ];
 
-const getAccessToken = async () => {
+const isApiConfigured = () => {
   const apiKey = process.env.BAIDU_API_KEY;
-  const secretKey = process.env.BAIDU_SECRET_KEY;
+  return apiKey && apiKey !== 'your_baidu_api_key' && apiKey.trim() !== '';
+};
 
-  if (!apiKey || apiKey === 'your_baidu_api_key') {
-    console.log('未配置百度AI密钥，使用模拟模式');
-    return null;
+const getAccessToken = async () => {
+  if (!isApiConfigured()) {
+    return { success: false, error: '未配置百度AI密钥' };
   }
 
   if (accessToken && Date.now() < tokenExpiryTime) {
-    return accessToken;
+    return { success: true, token: accessToken };
   }
+
+  const apiKey = process.env.BAIDU_API_KEY;
+  const secretKey = process.env.BAIDU_SECRET_KEY;
 
   try {
     const response = await axios.post(
@@ -89,21 +93,31 @@ const getAccessToken = async () => {
       }
     );
 
+    if (response.data.error) {
+      return { success: false, error: response.data.error_description || '获取访问令牌失败' };
+    }
+
     accessToken = response.data.access_token;
     tokenExpiryTime = Date.now() + (response.data.expires_in - 3600) * 1000;
 
-    return accessToken;
+    return { success: true, token: accessToken };
   } catch (error) {
     console.error('获取百度AI访问令牌失败:', error.message);
-    return null;
+    return { success: false, error: '百度AI识别失败，请检查API密钥配置' };
   }
 };
 
 const identifyPestDisease = async (imageBase64) => {
-  const accessToken = await getAccessToken();
+  if (!isApiConfigured()) {
+    return {
+      success: false,
+      error: '百度AI识别失败，请检查API密钥配置'
+    };
+  }
 
-  if (!accessToken) {
-    return simulateIdentification();
+  const tokenResult = await getAccessToken();
+  if (!tokenResult.success) {
+    return tokenResult;
   }
 
   try {
@@ -114,13 +128,21 @@ const identifyPestDisease = async (imageBase64) => {
       },
       {
         params: {
-          access_token: accessToken
+          access_token: tokenResult.token
         },
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded'
         }
       }
     );
+
+    if (response.data.error_code) {
+      console.error('百度AI识别错误:', response.data.error_msg);
+      return {
+        success: false,
+        error: '百度AI识别失败，请检查API密钥配置'
+      };
+    }
 
     if (response.data.result && response.data.result.length > 0) {
       const topResult = response.data.result[0];
@@ -151,31 +173,21 @@ const identifyPestDisease = async (imageBase64) => {
       };
     }
 
-    return simulateIdentification();
+    return {
+      success: false,
+      error: '百度AI识别失败，未能识别出病虫害信息'
+    };
   } catch (error) {
     console.error('百度AI识别失败:', error.message);
-    return simulateIdentification();
+    return {
+      success: false,
+      error: '百度AI识别失败，请检查API密钥配置'
+    };
   }
 };
 
-const simulateIdentification = () => {
-  const randomIndex = Math.floor(Math.random() * commonPestDiseases.length);
-  const disease = commonPestDiseases[randomIndex];
-  const confidence = 70 + Math.random() * 25;
-
-  return {
-    success: true,
-    detected_type: disease.name,
-    confidence: parseFloat(confidence.toFixed(2)),
-    severity: disease.severity,
-    symptoms: disease.symptoms,
-    prevention_methods: disease.prevention_methods,
-    treatment_methods: disease.treatment_methods,
-    is_simulation: true
-  };
-};
-
 module.exports = {
+  isApiConfigured,
   getAccessToken,
   identifyPestDisease
 };

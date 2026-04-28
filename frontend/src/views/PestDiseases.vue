@@ -140,6 +140,12 @@
             />
           </div>
 
+          <div v-if="identifyError" class="error-section">
+            <div class="error-message">
+              ❌ {{ identifyError }}
+            </div>
+          </div>
+
           <div v-if="identifyResult" class="result-section">
             <div class="result-header">
               <h4>识别结果</h4>
@@ -280,11 +286,14 @@ const handleFileChange = (e) => {
   }
 }
 
+const identifyError = ref('')
+
 const identify = async () => {
   if (!selectedFile.value) return
 
   identifying.value = true
   identifyResult.value = null
+  identifyError.value = ''
 
   try {
     const formData = new FormData()
@@ -294,10 +303,14 @@ const identify = async () => {
     }
 
     const response = await pestDiseaseApi.identify(formData)
-    identifyResult.value = response.data.result
+    if (response.data && response.data.success) {
+      identifyResult.value = response.data.result
+    } else {
+      identifyError.value = response.data?.message || '识别失败，请重试'
+    }
   } catch (error) {
     console.error('识别失败:', error)
-    alert('识别失败，请重试')
+    identifyError.value = error.response?.data?.message || '识别失败，请重试'
   } finally {
     identifying.value = false
   }
@@ -307,6 +320,7 @@ const resetIdentify = () => {
   selectedFile.value = null
   previewImage.value = ''
   identifyResult.value = null
+  identifyError.value = ''
   if (fileInput.value) {
     fileInput.value.value = ''
   }
@@ -729,5 +743,20 @@ onMounted(() => {
   color: #E65100;
   border-radius: var(--radius);
   font-size: 13px;
+}
+
+.error-section {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+}
+
+.error-message {
+  padding: 16px;
+  background: #FFEBEE;
+  color: #C62828;
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.6;
 }
 </style>

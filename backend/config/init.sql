@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
   username VARCHAR(50) NOT NULL UNIQUE,
   email VARCHAR(100) NOT NULL UNIQUE,
   password VARCHAR(255) NOT NULL,
+  city VARCHAR(100) COMMENT '用户所在城市，用于天气预测',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -113,6 +114,7 @@ CREATE TABLE IF NOT EXISTS watering_suggestions (
   suggested_amount VARCHAR(50) COMMENT '建议浇水量，如：适量、充足等',
   reason TEXT COMMENT '建议浇水的原因，如：土壤湿度过低、天气干燥等',
   confidence_score DECIMAL(5,2) COMMENT '建议的置信度 0-100',
+  weather_info JSON COMMENT '天气预测信息',
   status ENUM('pending', 'notified', 'executed', 'ignored') DEFAULT 'pending',
   executed_at TIMESTAMP NULL,
   executed_feedback ENUM('just_right', 'too_less', 'too_much') NULL,

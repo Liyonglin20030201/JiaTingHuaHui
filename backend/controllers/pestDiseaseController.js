@@ -69,7 +69,13 @@ const identify = async (req, res) => {
     const result = await baiduAIService.identifyPestDisease(imageBase64);
 
     if (!result.success) {
-      return res.status(500).json({ message: '识别失败，请重试' });
+      if (fs.existsSync(imagePath)) {
+        fs.unlinkSync(imagePath);
+      }
+      return res.status(400).json({ 
+        message: result.error || '识别失败，请重试',
+        success: false
+      });
     }
 
     const photoPath = `/uploads/${req.file.filename}`;
@@ -95,6 +101,7 @@ const identify = async (req, res) => {
     res.json({
       message: '识别成功',
       record_id: dbResult.insertId,
+      success: true,
       result: {
         ...result,
         photo: photoPath
@@ -102,6 +109,12 @@ const identify = async (req, res) => {
     });
   } catch (error) {
     console.error('病虫害识别错误:', error);
+    if (req.file) {
+      const imagePath = path.join(__dirname, '..', req.file.path);
+      if (fs.existsSync(imagePath)) {
+        fs.unlinkSync(imagePath);
+      }
+    }
     res.status(500).json({ message: '识别失败', error: error.message });
   }
 };
