@@ -1,0 +1,120 @@
+const pool = require('../config/database');
+
+const getMonthlyCompletionRate = async (req, res) => {
+  try {
+    const { year = new Date().getFullYear() } = req.query;
+
+    const [stats] = await pool.execute(`
+      SELECT 
+        MONTH(scheduled_date) as month,
+        COUNT(*) as total_tasks,
+        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_tasks
+      FROM tasks
+      WHERE user_id = ? AND YEAR(scheduled_date) = ?
+      GROUP BY MONTH(scheduled_date)
+      ORDER BY month
+    `, [req.user.id, year]);
+
+    const monthlyData = Array(12).fill(0).map((_, i) => ({
+      month: i + 1,
+      monthName: ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'][i],
+      total_tasks: 0,
+      completed_tasks: 0,
+      completion_rate: 0
+    }));
+
+    stats.forEach(s => {
+      const index = s.month - 1;
+      monthlyData[index].total_tasks = s.total_tasks;
+      monthlyData[index].completed_tasks = s.completed_tasks;
+      monthlyData[index].completion_rate = s.total_tasks > 0 
+        ? Math.round((s.completed_tasks / s.total_tasks) * 100) 
+        : 0;
+    });
+
+    res.json(monthlyData);
+  } catch (error) {
+    console.error('获取月度完成率错误:', error);
+    res.status(500).json({ message: '获取统计数据失败', error: error.message });
+  }
+};
+
+const getTaskTypeDistribution = async (req, res) => {
+  try {
+    const [stats] = await pool.execute(`
+      SELECT 
+        task_type,
+        COUNT(*) as count
+      FROM tasks
+      WHERE user_id = ?
+      GROUP BY task_type
+    `, [req.user.id]);
+
+    const typeNames = {
+      water: '浇水',
+      fertilize: '施肥',
+      prune: '修剪',
+      repot: '换盆'
+    };
+
+    const distribution = stats.map(s => ({
+      type: s.task_type,
+      name: typeNames[s.task_type] || s.task_type,
+      count: s.count
+    }));
+
+    res.json(distribution);
+  } catch (error) {
+    console.error('获取任务类型分布错误:', error);
+    res.status(500).json({ message: '获取统计数据失败', error: error.message });
+  }
+};
+
+const getFlowerStats = async (req, res) => {
+  try {
+    const [totalFlowers] = await pool.execute(
+      'SELECT COUNT(*) as count FROM flowers WHERE user_id = ?',
+      [req.user.id]
+    );
+
+    const [totalTasks] = await pool.execute(
+      'SELECT COUNT(*) as count FROM tasks WHERE user_id = ?',
+      [req.user.id]
+    );
+
+    const [completedTasks] = await pool.execute(
+      'SELECT COUNT(*) as count FROM tasks WHERE user_id = ? AND status = "completed"',
+      [req.user.id]
+    );
+
+    const [pendingTasks] = await pool.execute(
+      'SELECT COUNT(*) as count FROM tasks WHERE user_id = ? AND status = "pending" AND scheduled_date >= CURDATE()',
+      [req.user.id]
+    );
+
+    const [overdueTasks] = await pool.execute(
+      'SELECT COUNT(*) as count FROM tasks WHERE user_id = ? AND status = "pending" AND scheduled_date < CURDATE()',
+      [req.user.id]
+    );
+
+    res.json({
+      total_flowers: totalFlowers[0].count,
+      total_tasks: totalTasks[0].count,
+      completed_tasks: completedTasks[0].count,
+      pending_tasks: pendingTasks[0].count,
+      overdue_tasks: overdueTasks[0].count,
+      completion_rate: totalTasks[0].count > 0 
+        ? Math.round((completedTasks[0].count / totalTasks[0].count) * 100) 
+        : 0
+    });
+  } catch (error) {
+    console.error('获取花卉统计错误:', error);
+    res.status(500).json({ message: '获取统计数据失败', error: error.message });
+  }
+};
+
+module.exports = {
+  getMonthlyCompletionRate,
+  getTaskTypeDistribution,
+  getFlowerStats
+};
