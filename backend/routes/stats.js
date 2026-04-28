@@ -12,4 +12,8 @@ router.get('/task-distribution', statsController.getTaskTypeDistribution);
 
 router.get('/overview', statsController.getFlowerStats);
 
+router.get('/flower-status-distribution', statsController.getFlowerStatsByStatus);
+
+router.get('/today-tasks', statsController.getTodayPendingTasks);
+
 module.exports = router;

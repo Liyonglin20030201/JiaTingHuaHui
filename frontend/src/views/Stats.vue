@@ -20,22 +20,29 @@
         </div>
       </div>
 
-      <div class="charts-grid">
-        <div class="chart-card card">
-          <div class="card-header">
-            <h3 class="card-title">月度任务完成率</h3>
-            <select v-model="selectedYear" class="form-input" style="width: 100px">
-              <option :value="year" v-for="year in availableYears" :key="year">{{ year }}年</option>
-            </select>
-          </div>
-          <div ref="completionChartRef" class="chart-container"></div>
+      <div class="chart-card card full-width">
+        <div class="card-header">
+          <h3 class="card-title">月度任务完成率</h3>
+          <select v-model="selectedYear" class="form-input" style="width: 100px">
+            <option :value="year" v-for="year in availableYears" :key="year">{{ year }}年</option>
+          </select>
         </div>
+        <div ref="completionChartRef" class="chart-container bar-chart"></div>
+      </div>
 
+      <div class="charts-grid">
         <div class="chart-card card">
           <div class="card-header">
             <h3 class="card-title">任务类型分布</h3>
           </div>
           <div ref="distributionChartRef" class="chart-container"></div>
+        </div>
+
+        <div class="chart-card card">
+          <div class="card-header">
+            <h3 class="card-title">花卉状态分布</h3>
+          </div>
+          <div ref="flowerStatusChartRef" class="chart-container"></div>
         </div>
       </div>
     </div>
@@ -51,12 +58,15 @@ const loading = ref(true)
 const overviewStats = ref(null)
 const monthlyData = ref([])
 const distributionData = ref([])
+const flowerStatusData = ref([])
 const selectedYear = ref(new Date().getFullYear())
 const completionChartRef = ref(null)
 const distributionChartRef = ref(null)
+const flowerStatusChartRef = ref(null)
 
 let completionChart = null
 let distributionChart = null
+let flowerStatusChart = null
 
 const availableYears = computed(() => {
   const currentYear = new Date().getFullYear()
@@ -167,9 +177,52 @@ const initCharts = () => {
     distributionChart.setOption(option)
   }
 
+  if (flowerStatusChartRef.value) {
+    flowerStatusChart = echarts.init(flowerStatusChartRef.value)
+    const option = {
+      tooltip: {
+        trigger: 'item',
+        formatter: '{b}: {c} ({d}%)'
+      },
+      legend: {
+        orient: 'vertical',
+        right: '5%',
+        top: 'center'
+      },
+      series: [{
+        type: 'pie',
+        radius: ['40%', '70%'],
+        center: ['35%', '50%'],
+        avoidLabelOverlap: false,
+        itemStyle: {
+          borderRadius: 10,
+          borderColor: '#fff',
+          borderWidth: 2
+        },
+        label: {
+          show: false
+        },
+        emphasis: {
+          label: {
+            show: true,
+            fontSize: 16,
+            fontWeight: 'bold'
+          }
+        },
+        labelLine: {
+          show: false
+        },
+        data: []
+      }],
+      color: ['#4CAF50', '#E91E63', '#9E9E9E', '#FF5722', '#FFC107']
+    }
+    flowerStatusChart.setOption(option)
+  }
+
   const handleResize = () => {
     completionChart?.resize()
     distributionChart?.resize()
+    flowerStatusChart?.resize()
   }
   window.addEventListener('resize', handleResize)
 }
@@ -199,22 +252,39 @@ const updateDistributionChart = () => {
   })
 }
 
+const updateFlowerStatusChart = () => {
+  if (!flowerStatusChart || flowerStatusData.value.length === 0) return
+  
+  const pieData = flowerStatusData.value.map(d => ({
+    name: d.name,
+    value: d.count
+  }))
+  flowerStatusChart.setOption({
+    series: [{
+      data: pieData
+    }]
+  })
+}
+
 const fetchStats = async () => {
   loading.value = true
   try {
-    const [overviewRes, monthlyRes, distributionRes] = await Promise.all([
+    const [overviewRes, monthlyRes, distributionRes, flowerStatusRes] = await Promise.all([
       statsApi.getOverview(),
       statsApi.getMonthlyCompletion({ year: selectedYear.value }),
-      statsApi.getTaskTypeDistribution()
+      statsApi.getTaskTypeDistribution(),
+      statsApi.getFlowerStatusDistribution()
     ])
     
     overviewStats.value = overviewRes.data
     monthlyData.value = monthlyRes.data
     distributionData.value = distributionRes.data
+    flowerStatusData.value = flowerStatusRes.data
     
     await nextTick()
     updateCompletionChart()
     updateDistributionChart()
+    updateFlowerStatusChart()
   } catch (error) {
     console.error('获取统计数据失败:', error)
   } finally {
@@ -236,6 +306,7 @@ onMounted(() => {
 onUnmounted(() => {
   completionChart?.dispose()
   distributionChart?.dispose()
+  flowerStatusChart?.dispose()
 })
 </script>
 
@@ -290,6 +361,10 @@ onUnmounted(() => {
   margin-top: 4px;
 }
 
+.full-width {
+  grid-column: 1 / -1;
+}
+
 .charts-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -310,5 +385,9 @@ onUnmounted(() => {
   width: 100%;
   height: 350px;
   margin-top: 20px;
+}
+
+.bar-chart {
+  height: 300px;
 }
 </style>

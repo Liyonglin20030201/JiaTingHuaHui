@@ -78,7 +78,9 @@ export const sensorApi = {
 export const statsApi = {
   getMonthlyCompletion: (params) => api.get('/stats/monthly-completion', { params }),
   getTaskDistribution: () => api.get('/stats/task-distribution'),
-  getOverview: () => api.get('/stats/overview')
+  getOverview: () => api.get('/stats/overview'),
+  getFlowerStatusDistribution: () => api.get('/stats/flower-status-distribution'),
+  getTodayPendingTasks: () => api.get('/stats/today-tasks')
 }
 
 export const exportApi = {

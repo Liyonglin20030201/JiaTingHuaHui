@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS flowers (
   growth_habit TEXT,
   purchase_date DATE,
   location VARCHAR(100),
+  status ENUM('growing', 'flowering', 'dormant', 'sick', 'healthy') DEFAULT 'healthy',
   notes TEXT,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

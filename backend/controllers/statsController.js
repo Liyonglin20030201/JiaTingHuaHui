@@ -113,8 +113,66 @@ const getFlowerStats = async (req, res) => {
   }
 };
 
+const getFlowerStatsByStatus = async (req, res) => {
+  try {
+    const [stats] = await pool.execute(`
+      SELECT 
+        status,
+        COUNT(*) as count
+      FROM flowers
+      WHERE user_id = ?
+      GROUP BY status
+    `, [req.user.id]);
+
+    const statusNames = {
+      growing: '生长中',
+      flowering: '开花中',
+      dormant: '休眠中',
+      sick: '生病',
+      healthy: '健康'
+    };
+
+    const distribution = stats.map(s => ({
+      status: s.status,
+      name: statusNames[s.status] || s.status,
+      count: s.count
+    }));
+
+    res.json(distribution);
+  } catch (error) {
+    console.error('获取花卉状态分布错误:', error);
+    res.status(500).json({ message: '获取统计数据失败', error: error.message });
+  }
+};
+
+const getTodayPendingTasks = async (req, res) => {
+  try {
+    const [tasks] = await pool.execute(`
+      SELECT 
+        t.id,
+        t.task_type,
+        t.description,
+        t.scheduled_date,
+        f.name as flower_name
+      FROM tasks t
+      JOIN flowers f ON t.flower_id = f.id
+      WHERE t.user_id = ? 
+        AND t.status = 'pending' 
+        AND t.scheduled_date = CURDATE()
+      ORDER BY t.scheduled_date
+    `, [req.user.id]);
+
+    res.json(tasks);
+  } catch (error) {
+    console.error('获取今日待处理任务错误:', error);
+    res.status(500).json({ message: '获取任务失败', error: error.message });
+  }
+};
+
 module.exports = {
   getMonthlyCompletionRate,
   getTaskTypeDistribution,
-  getFlowerStats
+  getFlowerStats,
+  getFlowerStatsByStatus,
+  getTodayPendingTasks
 };
