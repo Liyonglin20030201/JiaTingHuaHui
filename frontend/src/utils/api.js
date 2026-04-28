@@ -93,4 +93,28 @@ export const exportApi = {
   })
 }
 
+export const pestDiseaseApi = {
+  getAll: (params) => api.get('/pest-diseases', { params }),
+  getById: (id) => api.get(`/pest-diseases/${id}`),
+  identify: (data) => api.post('/pest-diseases/identify', data, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  }),
+  update: (id, data) => api.put(`/pest-diseases/${id}`, data),
+  delete: (id) => api.delete(`/pest-diseases/${id}`),
+  getStatistics: () => api.get('/pest-diseases/stats')
+}
+
+export const wateringApi = {
+  getAll: (params) => api.get('/watering', { params }),
+  getPending: () => api.get('/watering/pending'),
+  getById: (id) => api.get(`/watering/${id}`),
+  getHistory: (params) => api.get('/watering/history', { params }),
+  getStatistics: () => api.get('/watering/stats'),
+  addSoilData: (data) => api.post('/watering/soil-data', data),
+  execute: (id, data) => api.post(`/watering/${id}/execute`, data),
+  ignore: (id) => api.post(`/watering/${id}/ignore`)
+}
+
 export default api

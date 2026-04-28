@@ -60,6 +60,21 @@ const routes = [
         path: 'export',
         name: 'Export',
         component: () => import('@/views/Export.vue')
+      },
+      {
+        path: 'pest-diseases',
+        name: 'PestDiseases',
+        component: () => import('@/views/PestDiseases.vue')
+      },
+      {
+        path: 'pest-diseases/:id',
+        name: 'PestDiseaseDetail',
+        component: () => import('@/views/PestDiseaseDetail.vue')
+      },
+      {
+        path: 'watering',
+        name: 'Watering',
+        component: () => import('@/views/Watering.vue')
       }
     ]
   }
