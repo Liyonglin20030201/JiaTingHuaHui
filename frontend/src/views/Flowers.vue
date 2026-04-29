@@ -73,8 +73,22 @@
             <input type="date" v-model="form.purchase_date" class="form-input" />
           </div>
           <div class="form-group">
+            <label class="form-label">选择花盆 *</label>
+            <select v-model="form.pot_id" class="form-input" required>
+              <option value="">请选择花盆</option>
+              <option v-for="pot in getAvailablePots" :key="pot.id" :value="pot.id">
+                {{ pot.name || `${pot.material} ${pot.size}cm` }} ({{ pot.material }}, {{ pot.size }}cm)
+              </option>
+            </select>
+          </div>
+          <div class="form-group">
             <label class="form-label">摆放位置</label>
-            <input type="text" v-model="form.location" class="form-input" placeholder="如：客厅、阳台等" />
+            <select v-model="form.location_id" class="form-input">
+              <option value="">请选择位置</option>
+              <option v-for="loc in locations" :key="loc.id" :value="loc.id">
+                {{ loc.name }} ({{ loc.type }})
+              </option>
+            </select>
           </div>
           <div class="form-group">
             <label class="form-label">备注</label>
@@ -112,9 +126,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { flowerApi } from '@/utils/api'
+import { flowerApi, potApi, locationApi } from '@/utils/api'
 
 const router = useRouter()
 
@@ -122,6 +136,8 @@ const loading = ref(true)
 const submitting = ref(false)
 const deleting = ref(false)
 const flowers = ref([])
+const pots = ref([])
+const locations = ref([])
 const showAddModal = ref(false)
 const showEditModal = ref(false)
 const showDeleteConfirm = ref(false)
@@ -135,6 +151,8 @@ const defaultForm = {
   growth_habit: '',
   purchase_date: '',
   location: '',
+  location_id: '',
+  pot_id: '',
   notes: ''
 }
 
@@ -160,11 +178,40 @@ const editFlower = (flower) => {
     growth_habit: flower.growth_habit || '',
     purchase_date: flower.purchase_date || '',
     location: flower.location || '',
+    location_id: flower.location_id || '',
+    pot_id: flower.pot_id || '',
     notes: flower.notes || ''
   }
   previewPhoto.value = flower.photo ? getPhotoUrl(flower.photo) : ''
   showEditModal.value = true
 }
+
+const fetchPots = async () => {
+  try {
+    const response = await potApi.getAll()
+    pots.value = response.data
+  } catch (error) {
+    console.error('获取花盆列表失败:', error)
+  }
+}
+
+const fetchLocations = async () => {
+  try {
+    const response = await locationApi.getAll()
+    locations.value = response.data
+  } catch (error) {
+    console.error('获取位置列表失败:', error)
+  }
+}
+
+const getAvailablePots = computed(() => {
+  return pots.value.filter(pot => {
+    if (showEditModal.value && form.value.pot_id) {
+      return !pot.is_used || pot.id === parseInt(form.value.pot_id)
+    }
+    return !pot.is_used
+  })
+})
 
 const confirmDelete = (flower) => {
   deletingFlower.value = flower
@@ -252,6 +299,8 @@ const fetchFlowers = async () => {
 
 onMounted(() => {
   fetchFlowers()
+  fetchPots()
+  fetchLocations()
 })
 </script>
 

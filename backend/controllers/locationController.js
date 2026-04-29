@@ -289,9 +289,11 @@ const moveFlower = async (req, res) => {
     }
 
     const [sensorData] = await pool.execute(`
-      SELECT AVG(temperature) as avg_temp, AVG(humidity) as avg_humidity
+      SELECT temperature as avg_temp, humidity as avg_humidity
       FROM sensor_data 
-      WHERE user_id = ? AND DATE(recorded_at) = CURDATE()
+      WHERE user_id = ? 
+      ORDER BY recorded_at DESC 
+      LIMIT 1
     `, [req.user.id]);
 
     const fromLocationId = flowers[0].location_id;
@@ -359,6 +361,89 @@ const getLocationAnalysis = async (req, res) => {
       GROUP BY l.id, l.name, f.status
     `, [req.user.id]);
 
+    const [moveHistory] = await pool.execute(`
+      SELECT mh.*, f.name as flower_name, f.photo as flower_photo
+      FROM flower_move_history mh
+      LEFT JOIN flowers f ON mh.flower_id = f.id
+      WHERE mh.user_id = ?
+      ORDER BY mh.move_date DESC
+    `, [req.user.id]);
+
+    const movedFlowerIds = [...new Set(moveHistory.map(m => m.flower_id))];
+    
+    const moveGrowthAnalysis = [];
+    for (const flowerId of movedFlowerIds) {
+      const flowerMoves = moveHistory.filter(m => m.flower_id === flowerId);
+      if (flowerMoves.length === 0) continue;
+      
+      const flowerMove = flowerMoves[0];
+      
+      const [beforeLogs] = await pool.execute(`
+        SELECT gl.* FROM growth_logs gl
+        WHERE gl.flower_id = ? AND gl.record_date <= DATE(?)
+        ORDER BY gl.record_date DESC
+        LIMIT 5
+      `, [flowerId, flowerMove.move_date]);
+
+      const [afterLogs] = await pool.execute(`
+        SELECT gl.* FROM growth_logs gl
+        WHERE gl.flower_id = ? AND gl.record_date >= DATE(?)
+        ORDER BY gl.record_date ASC
+        LIMIT 5
+      `, [flowerId, flowerMove.move_date]);
+
+      const beforeMetrics = {
+        avg_height: beforeLogs.length > 0 ? 
+          beforeLogs.reduce((sum, l) => sum + (l.plant_height || 0), 0) / beforeLogs.length : null,
+        avg_leaf_count: beforeLogs.length > 0 ? 
+          beforeLogs.reduce((sum, l) => sum + (l.leaf_count || 0), 0) / beforeLogs.length : null,
+        avg_bud_count: beforeLogs.length > 0 ? 
+          beforeLogs.reduce((sum, l) => sum + (l.bud_count || 0), 0) / beforeLogs.length : null,
+        sample_count: beforeLogs.length
+      };
+
+      const afterMetrics = {
+        avg_height: afterLogs.length > 0 ? 
+          afterLogs.reduce((sum, l) => sum + (l.plant_height || 0), 0) / afterLogs.length : null,
+        avg_leaf_count: afterLogs.length > 0 ? 
+          afterLogs.reduce((sum, l) => sum + (l.leaf_count || 0), 0) / afterLogs.length : null,
+        avg_bud_count: afterLogs.length > 0 ? 
+          afterLogs.reduce((sum, l) => sum + (l.bud_count || 0), 0) / afterLogs.length : null,
+        sample_count: afterLogs.length
+      };
+
+      const heightChange = beforeMetrics.avg_height !== null && afterMetrics.avg_height !== null ?
+        afterMetrics.avg_height - beforeMetrics.avg_height : null;
+      const leafChange = beforeMetrics.avg_leaf_count !== null && afterMetrics.avg_leaf_count !== null ?
+        afterMetrics.avg_leaf_count - beforeMetrics.avg_leaf_count : null;
+
+      moveGrowthAnalysis.push({
+        flower_id: flowerId,
+        flower_name: flowerMove.flower_name,
+        flower_photo: flowerMove.flower_photo,
+        move_date: flowerMove.move_date,
+        from_location_id: flowerMove.from_location_id,
+        from_location_name: flowerMove.from_location_name,
+        to_location_id: flowerMove.to_location_id,
+        to_location_name: flowerMove.to_location_name,
+        move_temperature: flowerMove.avg_temperature,
+        move_humidity: flowerMove.avg_humidity,
+        before_metrics: beforeMetrics,
+        after_metrics: afterMetrics,
+        height_change: heightChange,
+        leaf_change: leafChange
+      });
+    }
+
+    const [allGrowthLogs] = await pool.execute(`
+      SELECT gl.*, f.name as flower_name, l.name as location_name, l.id as location_id
+      FROM growth_logs gl
+      LEFT JOIN flowers f ON gl.flower_id = f.id
+      LEFT JOIN locations l ON f.location_id = l.id
+      WHERE gl.user_id = ?
+      ORDER BY gl.record_date ASC
+    `, [req.user.id]);
+
     const analysis = locations.map(loc => {
       const env = envStats.find(e => e.id === loc.id) || {};
       const statuses = flowerStatus.filter(s => s.id === loc.id);
@@ -392,7 +477,9 @@ const getLocationAnalysis = async (req, res) => {
           envStats.reduce((sum, e) => sum + (e.avg_temp || 0), 0) / envStats.length : null,
         avg_humidity_all: envStats.length > 0 ?
           envStats.reduce((sum, e) => sum + (e.avg_humidity || 0), 0) / envStats.length : null
-      }
+      },
+      move_growth_analysis: moveGrowthAnalysis,
+      all_growth_logs: allGrowthLogs
     };
 
     res.json(comparison);

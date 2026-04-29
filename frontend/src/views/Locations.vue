@@ -147,6 +147,22 @@
           <div ref="growthChart" class="chart-container"></div>
         </div>
 
+        <div v-if="hasMoveGrowthData" class="chart-card card">
+          <h3 class="chart-title">移动前后生长变化对比</h3>
+          <div class="move-growth-select" v-if="moveGrowthList.length > 0">
+            <select v-model="selectedMoveFlower" class="form-input">
+              <option value="">选择查看的花卉</option>
+              <option v-for="item in moveGrowthList" :key="item.flower_id" :value="item.flower_id">
+                {{ item.flower_name }} ({{ item.from_location_name }} → {{ item.to_location_name }})
+              </option>
+            </select>
+          </div>
+          <div ref="moveGrowthChart" class="chart-container" v-if="selectedMoveData"></div>
+          <div v-else-if="moveGrowthList.length > 0" class="empty-state small">
+            <div class="empty-state-text">请选择要查看的花卉</div>
+          </div>
+        </div>
+
         <div class="detail-card card">
           <h3 class="detail-title">位置详情对比</h3>
           <div class="locations-compare">
@@ -376,7 +392,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { locationApi, flowerApi } from '@/utils/api'
 import * as echarts from 'echarts'
 
@@ -387,7 +403,7 @@ const loadingHistory = ref(false)
 const locations = ref([])
 const flowers = ref([])
 const moveHistory = ref([])
-const analysisData = ref({ locations: [], summary: {} })
+const analysisData = ref({ locations: [], summary: {}, move_growth_analysis: [] })
 const showAddModal = ref(false)
 const showMoveModal = ref(false)
 const showDetailModal = ref(false)
@@ -401,11 +417,14 @@ const flowerCountChart = ref(null)
 const tempChart = ref(null)
 const humidityChart = ref(null)
 const growthChart = ref(null)
+const moveGrowthChart = ref(null)
+const selectedMoveFlower = ref('')
 
 let flowerCountChartInstance = null
 let tempChartInstance = null
 let humidityChartInstance = null
 let growthChartInstance = null
+let moveGrowthChartInstance = null
 
 const form = reactive({
   name: '',
@@ -459,6 +478,20 @@ const formatDateTime = (dateTime) => {
   const d = new Date(dateTime)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
+
+const hasMoveGrowthData = computed(() => {
+  const moveGrowth = analysisData.value.move_growth_analysis || []
+  return moveGrowth.length > 0
+})
+
+const moveGrowthList = computed(() => {
+  return analysisData.value.move_growth_analysis || []
+})
+
+const selectedMoveData = computed(() => {
+  if (!selectedMoveFlower.value) return null
+  return moveGrowthList.value.find(m => m.flower_id === parseInt(selectedMoveFlower.value))
+})
 
 const fetchLocations = async () => {
   loading.value = true
@@ -628,7 +661,122 @@ const renderAnalysisCharts = () => {
     }
     growthChartInstance.setOption(growthOption)
   }
+
+  if (selectedMoveData.value && moveGrowthChart.value) {
+    renderMoveGrowthChart()
+  }
 }
+
+const renderMoveGrowthChart = () => {
+  if (!selectedMoveData.value || !moveGrowthChart.value) return
+  
+  const data = selectedMoveData.value
+  
+  if (moveGrowthChartInstance) moveGrowthChartInstance.dispose()
+  moveGrowthChartInstance = echarts.init(moveGrowthChart.value)
+
+  const categories = ['移动前', '移动后']
+  const series = []
+
+  if (data.before_metrics?.avg_height !== null || data.after_metrics?.avg_height !== null) {
+    series.push({
+      name: '株高(cm)',
+      type: 'line',
+      data: [data.before_metrics?.avg_height ?? null, data.after_metrics?.avg_height ?? null],
+      smooth: true,
+      lineStyle: { width: 3 },
+      symbol: 'circle',
+      symbolSize: 10,
+      markPoint: {
+        data: [
+          { type: 'max', name: '最大值' },
+          { type: 'min', name: '最小值' }
+        ]
+      }
+    })
+  }
+
+  if (data.before_metrics?.avg_leaf_count !== null || data.after_metrics?.avg_leaf_count !== null) {
+    series.push({
+      name: '叶片数',
+      type: 'line',
+      data: [data.before_metrics?.avg_leaf_count ?? null, data.after_metrics?.avg_leaf_count ?? null],
+      smooth: true,
+      lineStyle: { width: 3 },
+      symbol: 'circle',
+      symbolSize: 10
+    })
+  }
+
+  if (data.before_metrics?.avg_bud_count !== null || data.after_metrics?.avg_bud_count !== null) {
+    series.push({
+      name: '花苞数',
+      type: 'line',
+      data: [data.before_metrics?.avg_bud_count ?? null, data.after_metrics?.avg_bud_count ?? null],
+      smooth: true,
+      lineStyle: { width: 3 },
+      symbol: 'circle',
+      symbolSize: 10
+    })
+  }
+
+  const titleStr = `${data.flower_name}：${data.from_location_name} → ${data.to_location_name}`
+
+  const option = {
+    title: {
+      text: titleStr,
+      left: 'center',
+      textStyle: { fontSize: 14, color: '#333' }
+    },
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params) => {
+        let result = params[0].axisValue + '<br/>'
+        params.forEach(p => {
+          result += `${p.seriesName}: ${p.value != null ? p.value : '无数据'}<br/>`
+        })
+        if (data.height_change != null) {
+          result += `<br/>株高变化: ${data.height_change >= 0 ? '+' : ''}${data.height_change.toFixed(1)}cm`
+        }
+        if (data.leaf_change != null) {
+          result += `<br/>叶片数变化: ${data.leaf_change >= 0 ? '+' : ''}${data.leaf_change.toFixed(0)}片`
+        }
+        return result
+      }
+    },
+    legend: {
+      data: series.map(s => s.name),
+      top: 40
+    },
+    grid: {
+      left: '3%',
+      right: '4%',
+      bottom: '3%',
+      top: 80,
+      containLabel: true
+    },
+    xAxis: {
+      type: 'category',
+      data: categories,
+      axisLabel: { fontSize: 14, fontWeight: 'bold' }
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: { lineStyle: { type: 'dashed' } }
+    },
+    series: series
+  }
+
+  moveGrowthChartInstance.setOption(option)
+}
+
+watch(selectedMoveFlower, () => {
+  if (selectedMoveFlower.value && activeTab.value === 'analysis') {
+    nextTick(() => {
+      renderMoveGrowthChart()
+    })
+  }
+})
 
 const editLocation = (location) => {
   editingLocation.value = location
@@ -1323,6 +1471,14 @@ textarea.form-input {
   justify-content: flex-end;
   gap: 12px;
   margin-top: 24px;
+}
+
+.move-growth-select {
+  margin-bottom: 16px;
+}
+
+.move-growth-select .form-input {
+  max-width: 400px;
 }
 
 .flowers-in-location {

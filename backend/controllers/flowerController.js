@@ -42,17 +42,51 @@ const createFlower = async (req, res) => {
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { name, variety, growth_habit, purchase_date, location, notes } = req.body;
+    const { name, variety, growth_habit, purchase_date, location, location_id, pot_id, notes } = req.body;
+    
+    if (!pot_id) {
+      return res.status(400).json({ message: '请选择花盆' });
+    }
+
+    const [existingPots] = await pool.execute(
+      'SELECT * FROM pots WHERE id = ? AND user_id = ?',
+      [pot_id, req.user.id]
+    );
+
+    if (existingPots.length === 0) {
+      return res.status(400).json({ message: '花盆不存在' });
+    }
+
+    const [usedPots] = await pool.execute(
+      'SELECT * FROM flowers WHERE pot_id = ? AND user_id = ?',
+      [pot_id, req.user.id]
+    );
+
+    if (usedPots.length > 0) {
+      return res.status(400).json({ message: '该花盆已被使用' });
+    }
+
     let photo = null;
 
     if (req.file) {
       photo = `/uploads/${req.file.filename}`;
     }
 
+    let locationName = location;
+    if (location_id) {
+      const [locations] = await pool.execute(
+        'SELECT name FROM locations WHERE id = ? AND user_id = ?',
+        [location_id, req.user.id]
+      );
+      if (locations.length > 0) {
+        locationName = locations[0].name;
+      }
+    }
+
     const [result] = await pool.execute(
-      `INSERT INTO flowers (user_id, name, variety, photo, growth_habit, purchase_date, location, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [req.user.id, name, variety, photo, growth_habit, purchase_date, location, notes]
+      `INSERT INTO flowers (user_id, name, variety, photo, growth_habit, purchase_date, location, location_id, pot_id, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [req.user.id, name, variety, photo, growth_habit, purchase_date, locationName, location_id || null, pot_id, notes]
     );
 
     res.status(201).json({
@@ -64,7 +98,9 @@ const createFlower = async (req, res) => {
         photo,
         growth_habit,
         purchase_date,
-        location,
+        location: locationName,
+        location_id,
+        pot_id,
         notes
       }
     });
@@ -81,7 +117,7 @@ const updateFlower = async (req, res) => {
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { name, variety, growth_habit, purchase_date, location, notes } = req.body;
+    const { name, variety, growth_habit, purchase_date, location, location_id, pot_id, notes } = req.body;
 
     const [existingFlowers] = await pool.execute(
       'SELECT * FROM flowers WHERE id = ? AND user_id = ?',
@@ -90,6 +126,26 @@ const updateFlower = async (req, res) => {
 
     if (existingFlowers.length === 0) {
       return res.status(404).json({ message: '花卉不存在' });
+    }
+
+    if (pot_id && pot_id !== existingFlowers[0].pot_id) {
+      const [existingPots] = await pool.execute(
+        'SELECT * FROM pots WHERE id = ? AND user_id = ?',
+        [pot_id, req.user.id]
+      );
+
+      if (existingPots.length === 0) {
+        return res.status(400).json({ message: '花盆不存在' });
+      }
+
+      const [usedPots] = await pool.execute(
+        'SELECT * FROM flowers WHERE pot_id = ? AND user_id = ? AND id != ?',
+        [pot_id, req.user.id, req.params.id]
+      );
+
+      if (usedPots.length > 0) {
+        return res.status(400).json({ message: '该花盆已被使用' });
+      }
     }
 
     let photo = existingFlowers[0].photo;
@@ -104,11 +160,38 @@ const updateFlower = async (req, res) => {
       photo = `/uploads/${req.file.filename}`;
     }
 
+    let locationName = location;
+    if (location_id) {
+      const [locations] = await pool.execute(
+        'SELECT name FROM locations WHERE id = ? AND user_id = ?',
+        [location_id, req.user.id]
+      );
+      if (locations.length > 0) {
+        locationName = locations[0].name;
+      }
+    }
+
+    const updateFields = ['name = ?', 'variety = ?', 'photo = ?', 'growth_habit = ?', 'purchase_date = ?', 'notes = ?'];
+    const updateValues = [name, variety, photo, growth_habit, purchase_date, notes];
+
+    if (locationName !== undefined) {
+      updateFields.push('location = ?');
+      updateValues.push(locationName);
+    }
+    if (location_id !== undefined) {
+      updateFields.push('location_id = ?');
+      updateValues.push(location_id);
+    }
+    if (pot_id !== undefined) {
+      updateFields.push('pot_id = ?');
+      updateValues.push(pot_id);
+    }
+
+    updateValues.push(req.params.id, req.user.id);
+
     await pool.execute(
-      `UPDATE flowers 
-       SET name = ?, variety = ?, photo = ?, growth_habit = ?, purchase_date = ?, location = ?, notes = ?
-       WHERE id = ? AND user_id = ?`,
-      [name, variety, photo, growth_habit, purchase_date, location, notes, req.params.id, req.user.id]
+      `UPDATE flowers SET ${updateFields.join(', ')} WHERE id = ? AND user_id = ?`,
+      updateValues
     );
 
     const [updatedFlowers] = await pool.execute(
