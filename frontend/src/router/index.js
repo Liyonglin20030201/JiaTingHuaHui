@@ -75,6 +75,21 @@ const routes = [
         path: 'watering',
         name: 'Watering',
         component: () => import('@/views/Watering.vue')
+      },
+      {
+        path: 'growth-logs',
+        name: 'GrowthLogs',
+        component: () => import('@/views/GrowthLogs.vue')
+      },
+      {
+        path: 'locations',
+        name: 'Locations',
+        component: () => import('@/views/Locations.vue')
+      },
+      {
+        path: 'pots',
+        name: 'Pots',
+        component: () => import('@/views/Pots.vue')
       }
     ]
   }

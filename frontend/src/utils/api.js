@@ -117,4 +117,42 @@ export const wateringApi = {
   ignore: (id) => api.post(`/watering/${id}/ignore`)
 }
 
+export const growthLogApi = {
+  getAll: (params) => api.get('/growth-logs', { params }),
+  getById: (id) => api.get(`/growth-logs/${id}`),
+  getTrend: (params) => api.get('/growth-logs/trend', { params }),
+  getSummary: (params) => api.get('/growth-logs/summary', { params }),
+  create: (data) => api.post('/growth-logs', data, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  }),
+  update: (id, data) => api.put(`/growth-logs/${id}`, data, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  }),
+  delete: (id) => api.delete(`/growth-logs/${id}`)
+}
+
+export const locationApi = {
+  getAll: () => api.get('/locations'),
+  getById: (id) => api.get(`/locations/${id}`),
+  getAnalysis: () => api.get('/locations/analysis'),
+  getMoveHistory: (params) => api.get('/locations/move-history', { params }),
+  create: (data) => api.post('/locations', data),
+  update: (id, data) => api.put(`/locations/${id}`, data),
+  delete: (id) => api.delete(`/locations/${id}`),
+  moveFlower: (data) => api.post('/locations/move', data)
+}
+
+export const potApi = {
+  getAll: (params) => api.get('/pots', { params }),
+  getById: (id) => api.get(`/pots/${id}`),
+  getStats: () => api.get('/pots/stats'),
+  create: (data) => api.post('/pots', data),
+  update: (id, data) => api.put(`/pots/${id}`, data),
+  delete: (id) => api.delete(`/pots/${id}`)
+}
+
 export default api

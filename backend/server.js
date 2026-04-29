@@ -19,6 +19,9 @@ const statsRoutes = require('./routes/stats');
 const exportRoutes = require('./routes/export');
 const pestDiseaseRoutes = require('./routes/pestDiseases');
 const wateringRoutes = require('./routes/watering');
+const growthLogRoutes = require('./routes/growthLogs');
+const locationRoutes = require('./routes/locations');
+const potRoutes = require('./routes/pots');
 
 const wateringController = require('./controllers/wateringController');
 
@@ -30,6 +33,9 @@ app.use('/api/stats', statsRoutes);
 app.use('/api/export', exportRoutes);
 app.use('/api/pest-diseases', pestDiseaseRoutes);
 app.use('/api/watering', wateringRoutes);
+app.use('/api/growth-logs', growthLogRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/pots', potRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err.stack);

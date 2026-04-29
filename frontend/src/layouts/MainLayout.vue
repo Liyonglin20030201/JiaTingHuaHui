@@ -43,9 +43,12 @@ const { authState, logout } = useAuth()
 const menuItems = [
   { path: '/', name: '仪表盘', icon: '📊' },
   { path: '/flowers', name: '花卉档案', icon: '🌺' },
+  { path: '/growth-logs', name: '生长日志', icon: '📝' },
   { path: '/tasks', name: '养护任务', icon: '📋' },
   { path: '/pest-diseases', name: '病虫害识别', icon: '🔬' },
   { path: '/watering', name: '智能浇水', icon: '💧' },
+  { path: '/locations', name: '位置管理', icon: '📍' },
+  { path: '/pots', name: '花盆管理', icon: '🪴' },
   { path: '/sensors', name: '环境监测', icon: '🌡️' },
   { path: '/stats', name: '统计分析', icon: '📈' },
   { path: '/export', name: '数据导出', icon: '📥' }
